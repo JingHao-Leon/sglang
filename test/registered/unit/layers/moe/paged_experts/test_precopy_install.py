@@ -83,6 +83,7 @@ class TestPrecopyInstall(CustomTestCase):
             ),
             patch.object(precopy, "copy_blocks", return_value=4),
             patch.object(precopy, "get_device_core_count", return_value=8),
+            patch.object(precopy, "is_cuda_alike", return_value=True),
         ):
             yield
 
