@@ -2,6 +2,7 @@
 """Model routing in the registry, without Hub access."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,9 @@ from sglang.multimodal_gen.configs.pipeline_configs.wan import (
     Wan_Animate_2_14B_Distilled_Config,
 )
 from sglang.multimodal_gen.configs.sample.qwenimage import QwenImageSamplingParams
+from sglang.multimodal_gen.runtime.entrypoints.openai.utils import (
+    resolve_sampling_params_cls,
+)
 from sglang.multimodal_gen.runtime.models import registry as model_registry
 
 
@@ -60,6 +64,22 @@ def test_metadata_lookups_do_not_discover_native_pipelines(monkeypatch):
     info = registry.get_model_info(model, backend="diffusers")
     assert info.pipeline_cls.__name__ == "DiffusersPipeline"
     assert info.sampling_param_cls is QwenImageSamplingParams
+
+
+def test_request_time_lookups_share_one_model_info_entry():
+    # get_model_info caches one entry and a miss queries the Hub on the server's event
+    # loop, so the per-request lookups must not evict each other.
+    server_args = SimpleNamespace(
+        model_path="Qwen/Qwen-Image",
+        backend="diffusers",
+        model_id=None,
+        revision=None,
+        pipeline_class_name=None,
+    )
+    for _ in range(2):
+        resolve_sampling_params_cls(server_args)
+        registry.get_served_pipeline_class(server_args)
+    assert registry.get_model_info.cache_info().misses == 1
 
 
 @pytest.mark.parametrize("modular_class", [None, "SomeModularPipeline"])
